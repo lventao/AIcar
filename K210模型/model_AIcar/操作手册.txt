@@ -1,0 +1,112 @@
+================================================================
+          K210 + STM32 智能小车 —— 集成操作手册
+================================================================
+
+一、硬件接线
+---------------------------------------------------
+  K210            STM32(F103ZET6)
+  RX (EX_RXD) --> PB10 (USART3_TX)
+  TX (EX_TXD) --> PB11 (USART3_RX)
+  GND         --> GND
+
+  注意：K210 和 STM32 必须共地。
+
+
+二、STM32 端 —— 需要手动修改的文件
+---------------------------------------------------
+
+  1. main.h
+     在文件末尾（#endif 之前 / #include 区域）添加一行：
+       #include "Vision.h"
+
+  2. main.c
+     a) 在 main() 初始化区（MX_USART1_UART_Init(); 之后）添加：
+          Vision_Init();
+     b) 在主循环 while(1) 中，把原来的：
+          //  AImodel_Process();
+        替换为：
+          Vision_Process();
+
+  3. 如 USART3 引脚不是 PB10/PB11：
+     打开 Vision.c，找到 Vision_Init() 函数，
+     修改 GPIO_PIN 和 GPIOx 为你的实际接线。
+     F103ZET6 的 USART3 可选引脚：
+      - PB10(TX) / PB11(RX)   [默认]
+      - PC10(TX) / PC11(RX)
+      - PD8(TX) / PD9(RX)
+
+
+三、K210 端 —— 需要确认/修改的事项
+---------------------------------------------------
+
+  1. 将 traffic_sign_plate.kmodel 放到 SD 卡对应路径：
+     /sd/KPU/traffic_sign_plate/traffic_sign_plate.kmodel
+     如果路径不同，修改 trafficcard_rec.py 中的 MODEL_PATH。
+
+  2. 红/黄/绿方块颜色阈值校准（trafficcard_rec.py 中）：
+       RED_THRESHOLD    = (25, 90, 30, 127, -20, 60)
+       YELLOW_THRESHOLD = (40, 100, -20, 40, 30, 100)
+       GREEN_THRESHOLD  = (25, 90, -80, -10, -30, 50)
+     先在实际光照环境下运行，观察 LCD 是否能正确圈出方块。
+     如果某颜色检测不到：
+       - 调整 L 范围（亮度），MAX_LIGHT_AREA 等
+       - 通过 MaixPy IDE 的阈值编辑器辅助校准
+     如果某颜色频繁误检：
+       - 缩小 LAB 范围
+       - 增大 MIN_LIGHT_AREA
+
+  3. 确认 UART 引脚配置与接线一致：
+       UART_TX_PIN = board_info.EX_TXD
+       UART_RX_PIN = board_info.EX_RXD
+
+  4. 将 trafficcard_rec.py 烧录到 K210 或放到 SD 卡根目录，
+     确保 K210 上电自动运行该脚本。
+
+
+四、模式切换
+---------------------------------------------------
+  STM32 上电后，按下 KEY1（PC13）可在 4 种模式间循环：
+    0 = Car Mode      (蓝牙遥控)
+    1 = Car AVOID     (超声波避障)
+    2 = Car TRACK     (红外循迹)
+    3 = Car Contr     (K210 视觉控制)  <-- 使用 Vision
+
+  TFT 屏幕会显示当前模式。模式 3 下，屏幕底部显示：
+    - 交通标志：SIGN: straight / turnLeft ...
+    - 红绿灯：  LIGHT: RED / YELLOW / GREEN
+    - 无检测：  STATUS: NONE
+
+
+五、功能测试流程
+---------------------------------------------------
+  1. STM32 上电，切换到模式 3（K210 视觉控制）
+  2. K210 上电，等待模型加载完成（LCD 显示 "model loaded"）
+  3. 在 K210 摄像头前依次放置：
+     a) 红色方块  → 小车应停车，LCD 显示 "LIGHT: RED"
+     b) 黄色方块  → 小车应减速，LCD 显示 "LIGHT: YELLOW"
+     c) 绿色方块  → 小车应直行，LCD 显示 "LIGHT: GREEN"
+     d) 交通标志卡片 → 小车执行相应动作
+     e) 无任何目标  → 串口发送 "N"，小车维持当前状态
+  4. 断开 K210 或拔掉串口线 → 1.5 秒后小车自动停车（超时保护）
+
+
+六、故障排查
+---------------------------------------------------
+  问题：小车不响应 K210
+    - 检查 STM32 是否在模式 3
+    - 用串口助手监听 PB11，确认 K210 有数据发出
+    - 检查共地
+
+  问题：红绿灯方块检测不到
+    - 调整颜色阈值（见第三节第2条）
+    - 确保方块在摄像头视野内且光照充足
+    - 降低 MIN_LIGHT_AREA（当前 100）
+
+  问题：交通标志识别不准
+    - 调整 trafficcard_rec.py 中的 threshold（当前 0.6）
+    - 确认使用的标志图片与训练集风格一致
+
+  问题：小车动作方向不对
+    - 修改 Vision.c 中的 speed 值正负号
+    - 或者修改 Motor_Forward/TurnLeft 等函数中的方向
+================================================================

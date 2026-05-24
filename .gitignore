@@ -1,0 +1,30 @@
+# Compiled output
+*.hex
+*.bin
+*.elf
+*.axf
+*.o
+*.d
+*.out
+*.exe
+
+# Archives
+*.rar
+*.zip
+*.7z
+
+# IDE
+*.uvguix.*
+*.scvd
+JLinkLog.txt
+JLinkSettings.ini
+
+# Build output
+OUT/
+MDK-ARM/*/
+DebugConfig/
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
